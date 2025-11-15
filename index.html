@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Numbers 1–250 — 5 columns with checkboxes</title>
+<style>
+  :root{
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --accent:#4CAF50;
+    --selected-bg:#e9f7ee;
+    --text:#222;
+    --gap:10px;
+    --cell-min:140px; /* минимальная ширина ячейки */
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: Inter, Arial, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:24px;
+    min-height:100vh;
+  }
+
+  .controls{
+    width:100%;
+    max-width:1100px;
+    display:flex;
+    gap:10px;
+    justify-content:flex-end;
+    margin-bottom:12px;
+  }
+
+  button{
+    background:var(--card);
+    border:1px solid #ddd;
+    padding:8px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:14px;
+  }
+
+  .wrap{
+    width:100%;
+    max-width:1100px;
+  }
+
+  .grid{
+    display:grid;
+    gap:var(--gap);
+    /* На больших экранах 5 колонок */
+    grid-template-columns: repeat(5, minmax(var(--cell-min), 1fr));
+    background:transparent;
+  }
+
+  /* Адаптив: меньше экран — меньше колонок */
+  @media (max-width:1000px){
+    .grid{ grid-template-columns: repeat(4, minmax(var(--cell-min), 1fr)); }
+  }
+  @media (max-width:850px){
+    .grid{ grid-template-columns: repeat(3, minmax(var(--cell-min), 1fr)); }
+  }
+  @media (max-width:600px){
+    .grid{ grid-template-columns: repeat(2, minmax(var(--cell-min), 1fr)); }
+  }
+  @media (max-width:380px){
+    .grid{ grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  }
+
+  .cell{
+    background:var(--card);
+    padding:14px 16px;
+    border-radius:12px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    box-shadow: 0 4px 12px rgba(12,18,25,0.06);
+    transition: background .12s, transform .08s;
+    user-select:none;
+    cursor:pointer;
+  }
+
+  .cell:active{ transform: translateY(1px); }
+
+  .cell.selected{
+    background:var(--selected-bg);
+    box-shadow: 0 6px 18px rgba(46,125,50,0.06);
+  }
+
+  .num{
+    font-size:18px;
+    font-weight:600;
+  }
+
+  input[type="checkbox"]{
+    width:20px;
+    height:20px;
+    cursor:pointer;
+    accent-color: var(--accent);
+    flex:0 0 auto;
+  }
+
+  /* Если в ячейке нет числа (пустая) — делаем пустой блок невидимым / не кликабельным */
+  .cell.empty{
+    visibility:hidden;
+    pointer-events:none;
+  }
+
+  /* Для очень длинных страниц — скролл */
+  .grid-container{
+    max-height: calc(100vh - 140px);
+    overflow:auto;
+    padding-right:6px; /* для скролла */
+  }
+
+  /* Небольшая подпись */
+  .hint{
+    width:100%;
+    max-width:1100px;
+    margin:10px 0 6px 0;
+    font-size:13px;
+    color:#555;
+  }
+</style>
+</head>
+<body>
+
+  <div class="controls">
+    <button id="selectAll">Выбрать всё</button>
+    <button id="clearAll">Снять всё</button>
+    <button id="clearSaved">Очистить сохранение</button>
+  </div>
+
+  <div class="wrap">
+    <div class="hint">Таблица: 5 колонок (адаптивно), числа 1–250. Клик по ячейке — переключает чекбокс и подсветку. Выбранные значения сохраняются.</div>
+    <div class="grid-container">
+      <div id="grid" class="grid" aria-live="polite"></div>
+    </div>
+  </div>
+
+<script>
+  (function(){
+    const TOTAL = 250;
+    const COLS = 5; // базовое количество колонок (логика генерации)
+    const grid = document.getElementById('grid');
+    const storageKey = 'selectedNumbers_v1';
+
+    // Восстановление выбранных из localStorage (множество для быстрого поиска)
+    let selected = new Set();
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) arr.forEach(n => selected.add(Number(n)));
+      }
+    } catch(e){ console.warn('Ошибка чтения localStorage', e); }
+
+    // Создаём ячейки по рядам: просто последовательные числа, но раскладываем в 5 колонок
+    // rows = ceil(TOTAL / COLS)
+    const rows = Math.ceil(TOTAL / COLS);
+
+    // Генерируем матрицу: для визуального порядка: заполняем по строкам
+    // Но поскольку нужен именно порядок 1..250 в ячейках слева направо / сверху вниз — обычное заполнение хватит.
+    let number = 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const n = number <= TOTAL ? number : null;
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (n === null) {
+          cell.classList.add('empty');
+        } else {
+          cell.dataset.number = String(n);
+
+          // число
+          const span = document.createElement('div');
+          span.className = 'num';
+          span.textContent = n;
+
+          // чекбокс
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.id = 'cb-' + n;
+          cb.setAttribute('aria-label', 'Выбрать ' + n);
+          // восстанавливаем состояние
+          if (selected.has(n)) {
+            cb.checked = true;
+            cell.classList.add('selected');
+          }
+
+          // событие: изменение чекбокса
+          cb.addEventListener('change', (e) => {
+            const checked = e.target.checked;
+            const numVal = Number(cell.dataset.number);
+            if (checked) {
+              cell.classList.add('selected');
+              selected.add(numVal);
+            } else {
+              cell.classList.remove('selected');
+              selected.delete(numVal);
+            }
+            // сохраняем
+            saveSelected();
+          });
+
+          // клик по ячейке — переключает чекбокс (не дублируем когда клик по самому чекбоксу)
+          cell.addEventListener('click', (e) => {
+            if (e.target === cb) return; // если клик по чекбоксу — уже обработается
+            cb.checked = !cb.checked;
+            cb.dispatchEvent(new Event('change', {bubbles:true}));
+          });
+
+          cell.appendChild(span);
+          cell.appendChild(cb);
+        }
+        grid.appendChild(cell);
+        number++;
+      }
+    }
+
+    // Кнопки управления
+    const btnSelectAll = document.getElementById('selectAll');
+    const btnClearAll = document.getElementById('clearAll');
+    const btnClearSaved = document.getElementById('clearSaved');
+
+    btnSelectAll.addEventListener('click', () => {
+      // устанавливаем все чекбоксы
+      grid.querySelectorAll('.cell').forEach(cell => {
+        if (cell.classList.contains('empty')) return;
+        const n = Number(cell.dataset.number);
+        const cb = cell.querySelector('input[type="checkbox"]');
+        if (!cb.checked) {
+          cb.checked = true;
+          cell.classList.add('selected');
+          selected.add(n);
+        }
+      });
+      saveSelected();
+    });
+
+    btnClearAll.addEventListener('click', () => {
+      grid.querySelectorAll('.cell').forEach(cell => {
+        if (cell.classList.contains('empty')) return;
+        const n = Number(cell.dataset.number);
+        const cb = cell.querySelector('input[type="checkbox"]');
+        if (cb.checked) {
+          cb.checked = false;
+          cell.classList.remove('selected');
+          selected.delete(n);
+        }
+      });
+      saveSelected();
+    });
+
+    btnClearSaved.addEventListener('click', () => {
+      localStorage.removeItem(storageKey);
+      selected.clear();
+      grid.querySelectorAll('.cell').forEach(cell => cell.classList.remove('selected'));
+      grid.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+      alert('Сохранение в localStorage очищено.');
+    });
+
+    // Сохранение в localStorage
+    function saveSelected(){
+      try {
+        const arr = Array.from(selected).sort((a,b)=>a-b);
+        localStorage.setItem(storageKey, JSON.stringify(arr));
+      } catch(e) { console.warn('Ошибка записи localStorage', e); }
+    }
+
+    // (Необязательно) — при выходе сохраняем снова
+    window.addEventListener('beforeunload', saveSelected);
+
+  })();
+</script>
+
+</body>
+</html>
